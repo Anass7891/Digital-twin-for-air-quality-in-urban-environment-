@@ -1,0 +1,326 @@
+version: '3.8'
+
+services:
+  # ===========================
+  # 1. ZooKeeper
+  # ===========================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    hostname: zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      # Increase session timeout (default is 10 ticks = 20s, now 15 ticks = 30s)
+      ZOOKEEPER_MIN_SESSION_TIMEOUT: 12000
+      ZOOKEEPER_MAX_SESSION_TIMEOUT: 60000
+      # Increase init and sync limits for better stability
+      ZOOKEEPER_INIT_LIMIT: 10
+      ZOOKEEPER_SYNC_LIMIT: 5
+      # JVM Heap settings
+      KAFKA_HEAP_OPTS: "-Xms256M -Xmx512M"
+    networks:
+      - digital-twin-network
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+    mem_limit: 1g
+    mem_reservation: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo ruok | nc localhost 2181 | grep imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ===========================
+  # 2. Kafka Broker
+  # ===========================
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    hostname: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      # JVM Heap settings
+      KAFKA_HEAP_OPTS: "-Xms512M -Xmx1G"
+      # ZooKeeper session timeout (increased from default 18s to 30s)
+      KAFKA_ZOOKEEPER_SESSION_TIMEOUT_MS: 30000
+      # ZooKeeper connection timeout
+      KAFKA_ZOOKEEPER_CONNECTION_TIMEOUT_MS: 30000
+    networks:
+      - digital-twin-network
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 2g
+    mem_reservation: 1g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ===========================
+  # 3. PostgreSQL with PostGIS
+  # ===========================
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: postgres
+    hostname: postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: air_quality_db
+    networks:
+      - digital-twin-network
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================
+  # 4. Kafka Topic Initializer
+  # ===========================
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - digital-twin-network
+    command: >
+      bash -c "
+        echo 'Waiting for Kafka to be ready...' &&
+        sleep 10 &&
+        kafka-topics --create --if-not-exists --topic air_quality --bootstrap-server kafka:29092 --partitions 3 --replication-factor 1 &&
+        echo 'Topic air_quality created successfully!' &&
+        kafka-topics --list --bootstrap-server kafka:29092
+      "
+
+  # ===========================
+  # 5. Sensor S1 - Agdal
+  # ===========================
+  sensor-s1:
+    build:
+      context: ./sensors
+      dockerfile: Dockerfile
+    container_name: sensor-s1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SENSOR_ID: S1
+      SENSOR_NAME: Agdal
+      LATITUDE: 33.9983119
+      LONGITUDE: -6.8542908
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      SEND_INTERVAL: 5
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+
+  # ===========================
+  # 6. Sensor S2 - Hassan
+  # ===========================
+  sensor-s2:
+    build:
+      context: ./sensors
+      dockerfile: Dockerfile
+    container_name: sensor-s2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SENSOR_ID: S2
+      SENSOR_NAME: Hassan
+      LATITUDE: 34.01993728131387
+      LONGITUDE: -6.8275114583831265
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      SEND_INTERVAL: 5
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+
+  # ===========================
+  # 7. Sensor S3 - Hay Riad
+  # ===========================
+  sensor-s3:
+    build:
+      context: ./sensors
+      dockerfile: Dockerfile
+    container_name: sensor-s3
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SENSOR_ID: S3
+      SENSOR_NAME: "Hay Riad"
+      LATITUDE: 33.9597
+      LONGITUDE: -6.8671
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      SEND_INTERVAL: 5
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+
+  # ===========================
+  # 8. Sensor S4 - Medina
+  # ===========================
+  sensor-s4:
+    build:
+      context: ./sensors
+      dockerfile: Dockerfile
+    container_name: sensor-s4
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SENSOR_ID: S4
+      SENSOR_NAME: Medina
+      LATITUDE: 34.0219419
+      LONGITUDE: -6.840367
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      SEND_INTERVAL: 5
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+
+  # ===========================
+  # 9. Sensor S5 - Ocean
+  # ===========================
+  sensor-s5:
+    build:
+      context: ./sensors
+      dockerfile: Dockerfile
+    container_name: sensor-s5
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SENSOR_ID: S5
+      SENSOR_NAME: Ocean
+      LATITUDE: 34.0225256
+      LONGITUDE: -6.847837
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      SEND_INTERVAL: 5
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+
+  # ===========================
+  # 10. GeoServer
+  # ===========================
+  geoserver:
+    image: kartoza/geoserver:2.23.0
+    container_name: geoserver
+    hostname: geoserver
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      GEOSERVER_ADMIN_USER: admin
+      GEOSERVER_ADMIN_PASSWORD: geoserver
+      GEOSERVER_DATA_DIR: /opt/geoserver/data_dir
+      INITIAL_MEMORY: 2G
+      MAXIMUM_MEMORY: 4G
+      STABLE_EXTENSIONS: "wps,csw"
+      COMMUNITY_EXTENSIONS: ""
+    networks:
+      - digital-twin-network
+    volumes:
+      - geoserver-data:/opt/geoserver/data_dir
+      - ./geoserver-init:/docker-entrypoint-geoserver.d
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/geoserver/web/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ===========================
+  # 11. Frontend Web Server (Nginx)
+  # ===========================
+  frontend:
+    image: nginx:alpine
+    container_name: frontend
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    networks:
+      - digital-twin-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ===========================
+  # 12. Apache Spark Streaming
+  # ===========================
+  spark:
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
+    container_name: spark-streaming
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:29092
+      KAFKA_TOPIC: air_quality
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: air_quality_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_TABLE: air_quality_1m
+    networks:
+      - digital-twin-network
+    volumes:
+      - ./spark/checkpoint:/app/checkpoint
+    restart: unless-stopped
+    mem_limit: 4g
+
+networks:
+  digital-twin-network:
+    driver: bridge
+
+volumes:
+  zookeeper-data:
+  zookeeper-logs:
+  kafka-data:
+  postgres-data:
+  geoserver-data:

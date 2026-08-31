@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Twin - Air Quality Monitoring</title>
+
+    <!-- Favicon -->
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>">
+
+    <!-- MapLibre GL JS -->
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- Custom styles -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <h1>🌍 Digital Twin - Air Quality Monitoring</h1>
+            <div class="header-info">
+                <span id="last-update">Last Update: --:--:--</span>
+                <span id="sensor-count">Sensors: 0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-section">
+                <h2>📊 Live Sensors</h2>
+                <div id="sensors-list" class="sensors-list">
+                    <div class="loading">Loading sensors...</div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h2>🎨 Air Quality Index</h2>
+                <div class="aqi-legend">
+                    <div class="aqi-item aqi-good">
+                        <span class="aqi-color"></span>
+                        <span>Good (0-12)</span>
+                    </div>
+                    <div class="aqi-item aqi-moderate">
+                        <span class="aqi-color"></span>
+                        <span>Moderate (12-35)</span>
+                    </div>
+                    <div class="aqi-item aqi-sensitive">
+                        <span class="aqi-color"></span>
+                        <span>Unhealthy for Sensitive (35-55)</span>
+                    </div>
+                    <div class="aqi-item aqi-unhealthy">
+                        <span class="aqi-color"></span>
+                        <span>Unhealthy (55-150)</span>
+                    </div>
+                    <div class="aqi-item aqi-very-unhealthy">
+                        <span class="aqi-color"></span>
+                        <span>Very Unhealthy (150-250)</span>
+                    </div>
+                    <div class="aqi-item aqi-hazardous">
+                        <span class="aqi-color"></span>
+                        <span>Hazardous (250+)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h2>⚙️ Settings</h2>
+                <div class="settings">
+                    <label>
+                        <input type="checkbox" id="auto-refresh" checked>
+                        Auto-refresh (30s)
+                    </label>
+                    <label>
+                        <input type="checkbox" id="show-heatmap">
+                        Show Heatmap
+                    </label>
+                    <label>
+                        <input type="checkbox" id="show-labels" checked>
+                        Show Labels
+                    </label>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Map Container -->
+        <main class="main-content">
+            <div id="map" class="map"></div>
+
+            <!-- Sensor Detail Panel -->
+            <div id="sensor-detail" class="sensor-detail hidden">
+                <button class="close-btn" onclick="closeSensorDetail()">×</button>
+                <h2 id="detail-sensor-name">Sensor Details</h2>
+                <div class="detail-content">
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">PM2.5</span>
+                            <span class="detail-value" id="detail-pm25">--</span>
+                            <span class="detail-unit">µg/m³</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">PM10</span>
+                            <span class="detail-value" id="detail-pm10">--</span>
+                            <span class="detail-unit">µg/m³</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">NO2</span>
+                            <span class="detail-value" id="detail-no2">--</span>
+                            <span class="detail-unit">ppb</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Temperature</span>
+                            <span class="detail-value" id="detail-temp">--</span>
+                            <span class="detail-unit">°C</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Humidity</span>
+                            <span class="detail-value" id="detail-humidity">--</span>
+                            <span class="detail-unit">%</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Status</span>
+                            <span class="detail-value" id="detail-status">--</span>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="sensor-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Status Bar -->
+    <footer class="status-bar">
+        <span id="connection-status" class="status-item">
+            <span class="status-dot connecting"></span>
+            Connecting...
+        </span>
+        <span class="status-item">GeoServer: <span id="geoserver-status">--</span></span>
+        <span class="status-item">Data Source: PostgreSQL + PostGIS</span>
+    </footer>
+
+    <!-- Custom JavaScript -->
+    <script src="main.js"></script>
+</body>
+
+</html>
