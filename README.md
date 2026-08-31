@@ -2,7 +2,7 @@
 
 A complete Digital Twin architecture for monitoring and analyzing air quality in real-time using IoT sensors, Apache Kafka, Apache Spark Streaming, and PostGIS.
 
-![Architecture Diagram](37c649dd-7013-4493-896c-bbefae5419a5.png)
+![Architecture Diagram](images/project_architecture.png)
 
 ## 🚀 Quick Start
 
